@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Memory Quiz - INSIEME NELLA RETE</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .perspective { perspective: 1000px; }
+        .flip-card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+            cursor: pointer;
+        }
+        .flipped .flip-card-inner { transform: rotateY(180deg); }
+        .flip-card-front, .flip-card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+            padding: 8px;
+        }
+        .flip-card-front {
+            background: linear-gradient(135deg, #6366f1 0%, #4338ca 100%);
+            color: white;
+            font-size: 1.5rem;
+        }
+        .grid-right .flip-card-front {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        }
+        .flip-card-back {
+            background-color: white;
+            transform: rotateY(180deg);
+            border: 2px solid #e5e7eb;
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #1e293b;
+        }
+        .matched { opacity: 0.3; cursor: default; pointer-events: none; }
+        .disabled-grid { opacity: 0.5; pointer-events: none; }
+        
+        #quiz-timer-bar {
+            transition: width 0.1s linear;
+        }
+
+        .shake {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans text-slate-900">
+
+    <div class="max-w-6xl mx-auto px-4 py-6 flex flex-col items-center relative">
+        <header class="text-center mb-6">
+            <h1 class="text-3xl font-bold text-indigo-700">Memory Quiz - INSIEME NELLA RETE</h1>
+            <p class="text-slate-500 italic text-sm">Resta concentrato: se sbagli il quiz, perderai il filo!</p>
+        </header>
+
+        <!-- Statistiche -->
+        <div class="flex gap-4 mb-6">
+            <div class="bg-white px-4 py-2 rounded-lg shadow-sm border border-slate-200 text-center">
+                <span class="block text-xs text-slate-400 uppercase font-bold">Punti</span>
+                <span id="score" class="text-xl font-black text-indigo-600">0</span>
+            </div>
+            <div class="bg-white px-4 py-2 rounded-lg shadow-sm border border-slate-200 text-center">
+                <span class="block text-xs text-slate-400 uppercase font-bold">Coppie</span>
+                <span id="matches" class="text-xl font-black text-orange-500">0/16</span>
+            </div>
+        </div>
+
+        <!-- Doppia Griglia 4x4 -->
+        <div class="flex flex-col lg:flex-row gap-6 w-full justify-center">
+            <div class="w-full max-w-[400px]">
+                <div class="bg-indigo-600 text-white text-xs font-bold py-1 px-3 rounded-t-lg text-center uppercase">Situazione (Causa)</div>
+                <div id="grid-left" class="grid grid-cols-4 gap-2 p-3 bg-white rounded-b-lg shadow-md border-2 border-indigo-100"></div>
+            </div>
+            <div class="w-full max-w-[400px]">
+                <div class="bg-orange-500 text-white text-xs font-bold py-1 px-3 rounded-t-lg text-center uppercase">Soluzione (Azione)</div>
+                <div id="grid-right" class="grid grid-cols-4 gap-2 p-3 bg-white rounded-b-lg shadow-md border-2 border-orange-100 disabled-grid"></div>
+            </div>
+        </div>
+
+        <div class="mt-8 flex gap-4">
+            <button id="restart-btn" class="bg-slate-800 text-white px-8 py-2 rounded-full font-bold hover:bg-black transition-all">Reset Totale</button>
+        </div>
+
+        <!-- Pulsante Continua (appare solo dopo errore) -->
+        <button id="continue-btn" class="fixed bottom-8 right-8 bg-emerald-600 text-white px-10 py-4 rounded-2xl font-black shadow-2xl hover:bg-emerald-700 transition-all hidden z-40 animate-bounce">
+            CONTINUA →
+        </button>
+    </div>
+
+    <!-- Overlay Quiz -->
+    <div id="quiz-overlay" class="fixed inset-0 bg-indigo-900/90 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl relative overflow-hidden">
+            <div id="quiz-timer-bar" class="absolute top-0 left-0 h-2 bg-orange-500 w-full"></div>
+            <h3 class="text-lg font-bold text-slate-800 mt-2 mb-4">Quiz di Emergenza!</h3>
+            <p id="quiz-question" class="text-slate-600 mb-6 font-medium leading-tight text-sm"></p>
+            <div id="quiz-options" class="space-y-3"></div>
+        </div>
+    </div>
+
+    <!-- Modal Fine -->
+    <div id="end-modal" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full text-center">
+            <h2 class="text-2xl font-bold mb-4">Campione di Detox!</h2>
+            <p id="end-message" class="mb-6"></p>
+            <button onclick="location.reload()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold">Gioca di nuovo</button>
+        </div>
+    </div>
+
+    <script>
+        const pairs = [
+            { id: 1, left: "Guardo i social al posto di studiare", right: "Uso app che bloccano social giochi", quiz: "Perché il 'multitasking' con TikTok riduce l'apprendimento?", opts: ["TikTok consuma troppa RAM", "Il cervello spreca energia ogni volta che cambia focus", "TikTok rende i libri noiosi"], correct: 1 },
+            { id: 2, left: "Uso lo smartphone a tavola", right: "Mi concentro sul cibo e parlo con i miei genitori", quiz: "Qual è l'effetto dello smartphone sulla conversazione?", opts: ["Migliora i tempi di risposta", "Riduce l'empatia e la profondità del dialogo", "Non ha alcun effetto"], correct: 1 },
+            { id: 3, left: "Controllo notifiche ogni minuto", right: "Modalità 'Non Disturbare' fissa", quiz: "Quanto tempo impiega il cervello a ritrovare la concentrazione dopo una notifica?", opts: ["Circa 23 minuti", "5 secondi", "2 minuti"], correct: 0 },
+            { id: 4, left: "Più clicchi...", right: "...più cliccherai :( )", quiz: "Il 'vortice' dello scrolling infinito è progettato per:", opts: ["Informarti meglio", "Trattenere la tua attenzione il più possibile", "Pulire la cache"], correct: 1 },
+            { id: 5, left: "Vado in bagno col telefono", right: "Lascio il dispositivo fuori", quiz: "Perché portare il telefono ovunque è un segnale di allarme?", opts: ["È poco igienico", "Si carica prima", "Indica incapacità di stare soli coi propri pensieri"], correct: 1 },
+            { id: 6, left: "Scroll infinito prima di dormire", right: "Spengo il telefono e mi leggo un libro", quiz: "Cosa segnala al cervello la luce blu degli schermi?", opts: ["Che è ora di dormire", "Che è giorno, bloccando la melatonina", "Niente di particolare"], correct: 1 },
+            { id: 7, left: "Ansia se non mi rispondono subito", right: "Nel frattempo penso ad altro", quiz: "La pressione di essere sempre reperibili causa:", opts: ["Stress cronico", "Maggiore popolarità", "Velocità di pensiero"], correct: 0 },
+            { id: 8, left: "Gioco online fino alle 3 di notte", right: "Spengo il Wi-Fi alle 22:00", quiz: "La privazione del sonno per i dispositivi causa:", opts: ["Migliore vista", "Difficoltà di memoria e irritabilità", "Sogni più vividi"], correct: 1 },
+            { id: 9, left: "Penso solo a ciò che riguarda il telefono", right: "Mi rilasso e penzo alla vita reale", quiz: "Cosa sono le vibrazioni fantasma?", opts: ["Guasti hardware", "Allucinazioni causate dall'abitudine al telefono", "Segnali 5G"], correct: 1 },
+            { id: 10, left: "Mangio guardando video brevi", right: "Mi concentro sul sapore del cibo", quiz: "Mangiare distratti porta a:", opts: ["Mangiare di meno", "Ignorare il senso di sazietà e mangiare di più", "Cucinare meglio"], correct: 1 },
+            { id: 11, left: "Uso il cellulare mentre cammino", right: "Telefono in tasca e faccio attenzione alla strada", quiz: "Il 'pedone distratto' rischia:", opts: ["Di perdere il segnale", "Incidenti stradali seri", "Di camminare più velocemente"], correct: 1 },
+            { id: 12, left: "Controllo i like ogni 5 minuti", right: "lascio stare i social per un pò", quiz: "Cosa stimola il ricevere un 'like'?", opts: ["Piacere immediato (rilascio di dopamina)", "Rilascio di adrenalina", "Nessun effetto chimico"], correct: 0 },
+            { id: 13, left: "Studio con un video di sottofondo", right: "Faccio i compiti senza distrazioni", quiz: "I video di sottofondo possono distrarre perché:", opts: ["Occupano banda", "Creano un carico cognitivo visivo inutile", "Fanno ballare"], correct: 1 },
+            { id: 14, left: "Posto ogni momento della giornata", right: "Mi godo il momento senza postare", quiz: "Vivere per postare impedisce di:", opts: ["Vedere bene lo schermo", "Vivere pienamente l'esperienza presente", "Risparmiare giga"], correct: 1 },
+            { id: 15, left: "Mi sveglio e apro subito un social", right: "Niente schermi per le prime ore", quiz: "Iniziare la giornata scrollando:", opts: ["Ti rende produttivo", "Ti sveglia più del caffé", "Aumenta subito i livelli di ansia e confronto sociale"], correct: 2 },
+            { id: 16, left: "Gioco per ore di notte", right: "Lascio stare il telefono e dormo", quiz: "Perché non usare il telefono come sveglia?", opts: ["Suona troppo forte", "Aumenta la tentazione di controllare i social appena sveglio", "Consuma batteria di notte"], correct: 1 }
+        ];
+
+        let flippedLeft = null, flippedRight = null;
+        let score = 0, matches = 0
+        let isLock = false;
+        let quizTimer, quizTimeLeft;
+
+        function shuffle(array) { return array.sort(() => Math.random() - 0.5); }
+
+        function createBoard(isReshuffle = false) {
+            const gridL = document.getElementById('grid-left');
+            const gridR = document.getElementById('grid-right');
+            
+            // Trova i container che NON sono matched
+            const allLContainers = Array.from(gridL.children);
+            const allRContainers = Array.from(gridR.children);
+
+            // Se è il primo avvio, crea i container vuoti
+            if (!isReshuffle && allLContainers.length === 0) {
+                const lData = shuffle([...pairs]);
+                const rData = shuffle([...pairs]);
+                lData.forEach(item => gridL.appendChild(createCard(item.left, item.id, 'left')));
+                rData.forEach(item => gridR.appendChild(createCard(item.right, item.id, 'right')));
+                return;
+            }
+
+            // Identifica coppie non abbinate
+            const matchedIds = Array.from(document.querySelectorAll('.matched'))
+                                    .map(el => parseInt(el.querySelector('.flip-card-inner').dataset.id));
+            
+            const remainingPairs = pairs.filter(p => !matchedIds.includes(p.id));
+
+            // Prepara nuovi dati rimescolati per le carte rimanenti
+            const lShuffledTexts = shuffle(remainingPairs.map(p => ({id: p.id, text: p.left})));
+            const rShuffledTexts = shuffle(remainingPairs.map(p => ({id: p.id, text: p.right})));
+
+            // Rimpiazza solo il contenuto HTML delle carte non matched
+            let lIdx = 0, rIdx = 0;
+            allLContainers.forEach(container => {
+                if (!container.classList.contains('matched')) {
+                    const data = lShuffledTexts[lIdx++];
+                    container.innerHTML = createCardHTML(data.text, data.id, 'left');
+                    container.classList.remove('flipped');
+                }
+            });
+            allRContainers.forEach(container => {
+                if (!container.classList.contains('matched')) {
+                    const data = rShuffledTexts[rIdx++];
+                    container.innerHTML = createCardHTML(data.text, data.id, 'right');
+                    container.classList.remove('flipped');
+                }
+            });
+        }
+
+        function createCardHTML(text, pid, side) {
+            return `
+                <div class="flip-card-inner h-full w-full" data-id="${pid}" data-side="${side}">
+                    <div class="flip-card-front">?</div>
+                    <div class="flip-card-back">${text}</div>
+                </div>
+            `;
+        }
+
+        function createCard(text, pid, side) {
+            const el = document.createElement('div');
+            el.className = 'perspective w-full h-24';
+            el.innerHTML = createCardHTML(text, pid, side);
+            el.onclick = () => handleFlip(el, side);
+            return el;
+        }
+
+        function handleFlip(card, side) {
+            if (isLock) return;
+            const inner = card.querySelector('.flip-card-inner');
+            if (card.classList.contains('flipped') || card.classList.contains('matched')) return;
+
+            if (side === 'left' && !flippedLeft) {
+                card.classList.add('flipped');
+                flippedLeft = inner;
+                document.getElementById('grid-right').classList.remove('disabled-grid');
+                document.getElementById('grid-left').classList.add('disabled-grid');
+            } else if (side === 'right' && flippedLeft && !flippedRight) {
+                card.classList.add('flipped');
+                flippedRight = inner;
+                checkMatch();
+            }
+        }
+
+        function checkMatch() {
+            isLock = true;
+            const pId = parseInt(flippedLeft.dataset.id);
+            const isMatch = pId === parseInt(flippedRight.dataset.id);
+
+            if (isMatch) {
+                setTimeout(() => startQuiz(pId), 600);
+            } else {
+                document.getElementById('continue-btn').classList.remove('hidden');
+            }
+        }
+
+        document.getElementById('continue-btn').onclick = function() {
+            this.classList.add('hidden');
+            flippedLeft.parentElement.classList.remove('flipped');
+            flippedRight.parentElement.classList.remove('flipped');
+            resetTurn();
+        };
+
+        function startQuiz(pairId) {
+            const quizData = pairs.find(p => p.id === pairId);
+            const overlay = document.getElementById('quiz-overlay');
+            const qText = document.getElementById('quiz-question');
+            const qOpts = document.getElementById('quiz-options');
+            const timerBar = document.getElementById('quiz-timer-bar');
+
+            qText.textContent = quizData.quiz;
+            qOpts.innerHTML = '';
+            
+            quizData.opts.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-left p-3 rounded-xl border-2 border-slate-100 hover:border-indigo-500 hover:bg-indigo-50 transition-all font-semibold text-xs";
+                btn.textContent = opt;
+                btn.onclick = () => endQuiz(idx === quizData.correct);
+                qOpts.appendChild(btn);
+            });
+
+            overlay.style.display = 'flex';
+            quizTimeLeft = 100;
+            quizTimer = setInterval(() => {
+                quizTimeLeft -= 1.2;
+                timerBar.style.width = quizTimeLeft + '%';
+                if (quizTimeLeft <= 0) {
+                    clearInterval(quizTimer);
+                    endQuiz(false);
+                }
+            }, 100);
+        }
+
+        function endQuiz(success) {
+            clearInterval(quizTimer);
+            document.getElementById('quiz-overlay').style.display = 'none';
+
+            if (success) {
+                flippedLeft.parentElement.classList.add('matched');
+                flippedRight.parentElement.classList.add('matched');
+                score += 20;
+                matches++;
+                document.getElementById('score').textContent = score;
+                document.getElementById('matches').textContent = `${matches}/16`;
+                if (matches === 16) showEnd();
+                resetTurn();
+            } else {
+                document.body.classList.add('shake');
+                setTimeout(() => {
+                    document.body.classList.remove('shake');
+                    createBoard(true);
+                    resetTurn();
+                }, 500);
+            }
+        }
+
+        function resetTurn() {
+            flippedLeft = null;
+            flippedRight = null;
+            isLock = false;
+            document.getElementById('grid-left').classList.remove('disabled-grid');
+            document.getElementById('grid-right').classList.add('disabled-grid');
+        }
+
+        function showEnd() {
+            document.getElementById('end-message').textContent = `Ottimo lavoro! Hai totalizzato ${score} punti.`;
+            document.getElementById('end-modal').style.display = 'flex';
+        }
+
+        document.getElementById('restart-btn').onclick = () => location.reload();
+        window.onload = () => createBoard(false);
+    </script>
+</body>
+</html>
